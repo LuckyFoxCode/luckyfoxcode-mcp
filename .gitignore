@@ -1,0 +1,19 @@
+# Dependencies & build
+node_modules/
+dist/
+coverage/
+
+# Secrets (never commit)
+.env
+.env.*
+!.env.example
+
+# Local exports, personal logs & temp files
+exports/
+data/
+logs/
+*.log
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
