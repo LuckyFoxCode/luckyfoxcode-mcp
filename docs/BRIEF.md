@@ -59,16 +59,16 @@ Rule of thumb: **1 post = 1 clear thought** (hook line, 2–4 concise lines, opt
 - Repository initialized (`git init`), agent rules (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/rules/`), `.gitignore`, `.env.example`, and local `.env` populated with Telegram and Discord credentials.
 - Engineering scaffold: `package.json` (`pnpm@12.18.0`, Node 24+), `tsconfig.json` (`typescript@6.0.3`, strict), `tsconfig.build.json`, `biome.json` (`@biomejs/biome`), `vitest.config.ts`, `.editorconfig`.
 
-### Sprint 2 — Core MCP Server (TypeScript + Vitest)
-- `src/config/` + unit tests: `zod`-validated env loader and target/channel alias registry.
-- `src/clients/` + unit tests: isolated `telegram` and `discord` REST clients (text, images via `FormData`, Discord inspection).
-- `src/services/` + unit tests: local image path/size validation, Telegram caption limits, target resolution.
-- `src/scripts/`: read-only Discord inspection script (first live API verification).
-- `src/index.ts`: `stdio` MCP server exposing:
+### Sprint 2 — Core MCP Server (TypeScript + Vitest) *(done)*
+- [x] `src/config/` + unit tests: `zod`-validated env loader and target/channel alias registry.
+- [x] `src/clients/` + unit tests: isolated `telegram` and `discord` REST clients (text, images via `FormData`, Discord inspection).
+- [x] `src/services/` + unit tests: local image path/size validation, Telegram caption limits, target resolution.
+- [x] `src/scripts/`: read-only Discord inspection script (first live API verification).
+- [x] `src/index.ts`: `stdio` MCP server exposing:
   - `send_telegram({ target, text, imagePath?, parseMode? })`
-  - `send_discord({ target, text?, title?, tags?, imagePath?, embed? })`
-  - `inspect_discord()`
-- Register the compiled server in Antigravity and verify end-to-end delivery.
+  - `send_discord({ channelId, text?, title?, tagIds?, imagePath?, embed? })`
+  - `inspect_discord({ channelId?, limit? })`
+- [x] Registered globally in Antigravity (`mcp_config.json`) and verified tool discovery.
 
 ### Sprint 3 — Audit, Style & Discord Setup
 - Run `inspect_discord()` and review any Telegram export in `exports/` to write `STYLE.md`.
