@@ -216,4 +216,119 @@ describe('DiscordClient', () => {
       status: 502,
     });
   });
+
+  it('updates guild description with PATCH', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      jsonResponse({
+        id: '123456789012345678',
+        name: 'LuckyCode',
+        description: 'Code, streams, projects',
+      }),
+    );
+
+    const client = new DiscordClient({ botToken: TEST_TOKEN, fetchImpl: fetchMock });
+    const updated = await client.updateGuild({
+      guildId: '123456789012345678',
+      description: 'Code, streams, projects',
+    });
+
+    expect(updated.description).toBe('Code, streams, projects');
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe('https://discord.com/api/v10/guilds/123456789012345678');
+    expect(init?.method).toBe('PATCH');
+    expect(JSON.parse(String(init?.body))).toEqual({ description: 'Code, streams, projects' });
+  });
+
+  it('creates a forum channel with tags, layout, and permission overwrites', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      jsonResponse({
+        id: '300',
+        name: 'devlog',
+        type: 15,
+        parent_id: '100',
+        position: 0,
+        topic: 'Project updates',
+        available_tags: [{ id: 'tag-1', name: 'FoxSphere' }],
+      }),
+    );
+
+    const client = new DiscordClient({ botToken: TEST_TOKEN, fetchImpl: fetchMock });
+    const channel = await client.createChannel({
+      guildId: '123456789012345678',
+      name: 'devlog',
+      type: 15,
+      parentId: '100',
+      position: 0,
+      topic: 'Project updates',
+      defaultForumLayout: 2,
+      defaultSortOrder: 0,
+      availableTags: [{ name: 'FoxSphere', emojiName: '🍀', moderated: true }],
+      permissionOverwrites: [{ id: '123456789012345678', type: 0, allow: '0', deny: '2048' }],
+    });
+
+    expect(channel.id).toBe('300');
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe('https://discord.com/api/v10/guilds/123456789012345678/channels');
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      name: 'devlog',
+      type: 15,
+      parent_id: '100',
+      position: 0,
+      topic: 'Project updates',
+      default_forum_layout: 2,
+      default_sort_order: 0,
+      available_tags: [{ name: 'FoxSphere', moderated: true, emoji_name: '🍀' }],
+      permission_overwrites: [{ id: '123456789012345678', type: 0, allow: '0', deny: '2048' }],
+    });
+  });
+
+  it('updates an existing channel with PATCH', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      jsonResponse({
+        id: '200',
+        name: 'rules',
+        type: 0,
+        parent_id: '100',
+        position: 0,
+        topic: 'Server rules',
+      }),
+    );
+
+    const client = new DiscordClient({ botToken: TEST_TOKEN, fetchImpl: fetchMock });
+    const updated = await client.updateChannel({
+      channelId: '200',
+      name: 'rules',
+      parentId: '100',
+      position: 0,
+      topic: 'Server rules',
+    });
+
+    expect(updated.name).toBe('rules');
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe('https://discord.com/api/v10/channels/200');
+    expect(init?.method).toBe('PATCH');
+  });
+
+  it('handles 204 No Content for deleteChannel, deleteMessage, and pinMessage', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    const client = new DiscordClient({ botToken: TEST_TOKEN, fetchImpl: fetchMock });
+    await client.deleteChannel('999');
+    await client.deleteMessage('200', '888');
+    await client.pinMessage('200', '777');
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://discord.com/api/v10/channels/999');
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('DELETE');
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      'https://discord.com/api/v10/channels/200/messages/888',
+    );
+    expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('DELETE');
+    expect(fetchMock.mock.calls[2]?.[0]).toBe('https://discord.com/api/v10/channels/200/pins/777');
+    expect(fetchMock.mock.calls[2]?.[1]?.method).toBe('PUT');
+  });
 });

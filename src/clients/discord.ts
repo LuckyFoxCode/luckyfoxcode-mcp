@@ -37,6 +37,49 @@ export interface DiscordForumTag {
   readonly name: string;
 }
 
+export interface DiscordForumTagInput {
+  readonly name: string;
+  readonly moderated?: boolean;
+  readonly emojiName?: string;
+}
+
+export interface DiscordPermissionOverwrite {
+  readonly id: string;
+  readonly type: 0 | 1;
+  readonly allow: string;
+  readonly deny: string;
+}
+
+export interface UpdateDiscordGuildInput {
+  readonly guildId: string;
+  readonly description?: string | null;
+}
+
+export interface CreateDiscordChannelInput {
+  readonly guildId: string;
+  readonly name: string;
+  readonly type: 0 | 2 | 4 | 15;
+  readonly parentId?: string | null;
+  readonly position?: number;
+  readonly topic?: string | null;
+  readonly availableTags?: readonly DiscordForumTagInput[];
+  readonly defaultForumLayout?: 0 | 1 | 2;
+  readonly defaultSortOrder?: 0 | 1;
+  readonly permissionOverwrites?: readonly DiscordPermissionOverwrite[];
+}
+
+export interface UpdateDiscordChannelInput {
+  readonly channelId: string;
+  readonly name?: string;
+  readonly parentId?: string | null;
+  readonly position?: number;
+  readonly topic?: string | null;
+  readonly availableTags?: readonly DiscordForumTagInput[];
+  readonly defaultForumLayout?: 0 | 1 | 2;
+  readonly defaultSortOrder?: 0 | 1;
+  readonly permissionOverwrites?: readonly DiscordPermissionOverwrite[];
+}
+
 export interface DiscordChannel {
   readonly id: string;
   readonly name: string;
@@ -181,6 +224,53 @@ function buildMessageFields(content?: string, embed?: DiscordEmbed): Record<stri
   return fields;
 }
 
+function mapChannel(channel: z.infer<typeof discordChannelSchema>): DiscordChannel {
+  return {
+    id: channel.id,
+    name: channel.name,
+    type: channel.type,
+    parentId: channel.parent_id ?? null,
+    position: channel.position ?? 0,
+    topic: channel.topic ?? null,
+    availableTags: channel.available_tags ?? [],
+  };
+}
+
+function buildChannelPayload(
+  input: Omit<UpdateDiscordChannelInput, 'channelId'> & { readonly type?: number },
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  if (input.name !== undefined) payload.name = input.name;
+  if (input.type !== undefined) payload.type = input.type;
+  if (input.parentId !== undefined) payload.parent_id = input.parentId;
+  if (input.position !== undefined) payload.position = input.position;
+  if (input.topic !== undefined) payload.topic = input.topic;
+  if (input.defaultForumLayout !== undefined) {
+    payload.default_forum_layout = input.defaultForumLayout;
+  }
+  if (input.defaultSortOrder !== undefined) {
+    payload.default_sort_order = input.defaultSortOrder;
+  }
+  if (input.availableTags !== undefined) {
+    payload.available_tags = input.availableTags.map((tag) => ({
+      name: tag.name,
+      ...(tag.moderated !== undefined ? { moderated: tag.moderated } : {}),
+      ...(tag.emojiName !== undefined ? { emoji_name: tag.emojiName } : {}),
+    }));
+  }
+  if (input.permissionOverwrites !== undefined) {
+    payload.permission_overwrites = input.permissionOverwrites.map((overwrite) => ({
+      id: overwrite.id,
+      type: overwrite.type,
+      allow: overwrite.allow,
+      deny: overwrite.deny,
+    }));
+  }
+  return payload;
+}
+
+type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
 export class DiscordClient {
   readonly #botToken: string;
   readonly #fetchImpl: typeof fetch;
@@ -208,15 +298,66 @@ export class DiscordClient {
       z.array(discordChannelSchema),
     );
 
-    return data.map((channel) => ({
-      id: channel.id,
-      name: channel.name,
-      type: channel.type,
-      parentId: channel.parent_id ?? null,
-      position: channel.position ?? 0,
-      topic: channel.topic ?? null,
-      availableTags: channel.available_tags ?? [],
-    }));
+    return data.map(mapChannel);
+  }
+
+  async updateGuild(input: UpdateDiscordGuildInput): Promise<DiscordGuild> {
+    const payload: Record<string, unknown> = {};
+    if (input.description !== undefined) {
+      payload.description = input.description;
+    }
+
+    const data = await this.#request(
+      'PATCH',
+      `/guilds/${input.guildId}`,
+      discordGuildSchema,
+      JSON.stringify(payload),
+      { 'content-type': 'application/json' },
+    );
+
+    return {
+      id: data.id,
+      name: data.name,
+      description: data.description ?? null,
+    };
+  }
+
+  async createChannel(input: CreateDiscordChannelInput): Promise<DiscordChannel> {
+    const payload = buildChannelPayload(input);
+    const data = await this.#request(
+      'POST',
+      `/guilds/${input.guildId}/channels`,
+      discordChannelSchema,
+      JSON.stringify(payload),
+      { 'content-type': 'application/json' },
+    );
+
+    return mapChannel(data);
+  }
+
+  async updateChannel(input: UpdateDiscordChannelInput): Promise<DiscordChannel> {
+    const payload = buildChannelPayload(input);
+    const data = await this.#request(
+      'PATCH',
+      `/channels/${input.channelId}`,
+      discordChannelSchema,
+      JSON.stringify(payload),
+      { 'content-type': 'application/json' },
+    );
+
+    return mapChannel(data);
+  }
+
+  async deleteChannel(channelId: string): Promise<void> {
+    await this.#requestVoid('DELETE', `/channels/${channelId}`);
+  }
+
+  async deleteMessage(channelId: string, messageId: string): Promise<void> {
+    await this.#requestVoid('DELETE', `/channels/${channelId}/messages/${messageId}`);
+  }
+
+  async pinMessage(channelId: string, messageId: string): Promise<void> {
+    await this.#requestVoid('PUT', `/channels/${channelId}/pins/${messageId}`);
   }
 
   async listMessages(channelId: string, limit = 50): Promise<readonly DiscordMessage[]> {
@@ -288,13 +429,12 @@ export class DiscordClient {
     };
   }
 
-  async #request<T extends z.ZodType>(
-    method: 'GET' | 'POST',
+  async #send(
+    method: HttpMethod,
     path: string,
-    schema: T,
     body?: string | FormData,
     extraHeaders?: Record<string, string>,
-  ): Promise<z.infer<T>> {
+  ): Promise<Response> {
     const url = `${DISCORD_API_BASE}${path}`;
     const headers: Record<string, string> = {
       authorization: `Bot ${this.#botToken}`,
@@ -321,19 +461,19 @@ export class DiscordClient {
       });
     }
 
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      throw new ApiError({
-        provider: 'discord',
-        message: `Discord ${method} ${path} returned non-JSON response (HTTP ${response.status})`,
-        status: response.status,
-        cause: error,
-      });
-    }
-
     if (!response.ok) {
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        throw new ApiError({
+          provider: 'discord',
+          message: `Discord ${method} ${path} returned non-JSON error response (HTTP ${response.status})`,
+          status: response.status,
+          cause: error,
+        });
+      }
+
       const parsedError = discordErrorSchema.safeParse(payload);
       const rawMessage = parsedError.success
         ? (parsedError.data.message ?? `HTTP ${response.status}`)
@@ -346,6 +486,39 @@ export class DiscordClient {
         message: `Discord ${method} ${path} failed: ${safeMessage}`,
         status: response.status,
         ...(retryAfter !== undefined ? { retryAfterSeconds: retryAfter } : {}),
+      });
+    }
+
+    return response;
+  }
+
+  async #requestVoid(
+    method: HttpMethod,
+    path: string,
+    body?: string | FormData,
+    extraHeaders?: Record<string, string>,
+  ): Promise<void> {
+    await this.#send(method, path, body, extraHeaders);
+  }
+
+  async #request<T extends z.ZodType>(
+    method: HttpMethod,
+    path: string,
+    schema: T,
+    body?: string | FormData,
+    extraHeaders?: Record<string, string>,
+  ): Promise<z.infer<T>> {
+    const response = await this.#send(method, path, body, extraHeaders);
+
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      throw new ApiError({
+        provider: 'discord',
+        message: `Discord ${method} ${path} returned non-JSON response (HTTP ${response.status})`,
+        status: response.status,
+        cause: error,
       });
     }
 
