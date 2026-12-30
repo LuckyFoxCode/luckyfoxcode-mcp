@@ -93,6 +93,11 @@ function buildRulesEmbed(): DiscordEmbed {
       `• <#${IDS.screenshotsChannel}> — игровые скриншоты, сетапы и быстрые находки.`,
       '• `Talk` / `Coding...` — голосовые комнаты.',
       '',
+      '**🔗 Ссылки**',
+      '• Twitch: [twitch.tv/luckyfoxcode](https://www.twitch.tv/luckyfoxcode)',
+      '• Telegram: [t.me/TheCodingFox](https://t.me/TheCodingFox)',
+      '• GitHub: [github.com/LuckyFoxCode](https://github.com/LuckyFoxCode)',
+      '',
       `*По вопросам — пингуй в <#${IDS.chatChannel}>.*`,
     ].join('\n'),
   };
