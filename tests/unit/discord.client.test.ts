@@ -150,7 +150,7 @@ describe('DiscordClient', () => {
   it('creates a forum post thread with tags and optional attachment', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(jsonResponse({ id: 'thr-1', channel_id: '200' }));
+      .mockResolvedValueOnce(jsonResponse({ id: 'thr-1', parent_id: '200', type: 11 }, 201));
 
     const client = new DiscordClient({ botToken: TEST_TOKEN, fetchImpl: fetchMock });
     const created = await client.createForumPost({

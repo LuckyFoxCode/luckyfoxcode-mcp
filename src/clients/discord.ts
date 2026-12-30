@@ -187,6 +187,12 @@ const discordSentMessageSchema = z.object({
   channel_id: z.string(),
 });
 
+// Discord's POST /channels/:id/threads returns a thread channel object (parent_id, not channel_id).
+const discordCreatedThreadSchema = z.object({
+  id: z.string(),
+  parent_id: z.string().nullable().optional(),
+});
+
 function redactToken(text: string, token: string): string {
   return token.length > 0 ? text.replaceAll(token, '[REDACTED]') : text;
 }
@@ -418,14 +424,14 @@ export class DiscordClient {
     const data = await this.#request(
       'POST',
       `/channels/${input.channelId}/threads`,
-      discordSentMessageSchema,
+      discordCreatedThreadSchema,
       body,
       headers,
     );
 
     return {
       id: data.id,
-      channelId: data.channel_id,
+      channelId: data.parent_id ?? input.channelId,
     };
   }
 
